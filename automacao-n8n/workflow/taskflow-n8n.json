@@ -1,0 +1,107 @@
+{
+  "name": "TaskFlow - Classificador automático de tarefas",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "TaskFlow | Organize suas tarefas",
+        "formDescription": "Cadastre uma tarefa e receba automaticamente sua classificação de prioridade conforme o prazo.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Tarefa",
+              "fieldType": "text",
+              "placeholder": "Ex.: Entregar atividade de automação",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Prazo",
+              "fieldType": "date",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Descrição",
+              "fieldType": "textarea",
+              "placeholder": "Detalhes (opcional)",
+              "requiredField": false
+            }
+          ]
+        },
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "taskflow-form-trigger",
+      "name": "Receber tarefa",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        240,
+        300
+      ],
+      "webhookId": "taskflow-form-webhook"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// TaskFlow: classifica tarefas de acordo com a proximidade do prazo.\n// Regras: vencida/hoje/até 3 dias = Alta; 4 a 7 dias = Média; acima de 7 dias = Baixa.\nconst items = $input.all();\nconst normalize = (value) => String(value ?? '').normalize('NFD').replace(/[\\\\u0300-\\\\u036f]/g, '').toLowerCase().trim();\nconst getField = (obj, label) => {\n  const wanted = normalize(label);\n  const key = Object.keys(obj).find((k) => normalize(k) === wanted);\n  return key ? obj[key] : '';\n};\nconst startOfDay = (value) => new Date(value.getFullYear(), value.getMonth(), value.getDate());\nreturn items.map((item) => {\n  const data = item.json;\n  const tarefa = String(getField(data, 'Tarefa') || data.tarefa || '').trim();\n  const prazoRaw = getField(data, 'Prazo') || data.prazo || '';\n  const descricao = String(getField(data, 'Descrição') || data.descricao || '').trim();\n  if (!tarefa) throw new Error('O campo Tarefa é obrigatório.');\n  if (!prazoRaw) throw new Error('O campo Prazo é obrigatório.');\n  const prazo = new Date(String(prazoRaw) + (String(prazoRaw).length === 10 ? 'T00:00:00' : ''));\n  if (Number.isNaN(prazo.getTime())) throw new Error('Prazo inválido. Informe uma data válida.');\n  const hoje = startOfDay(new Date());\n  const prazoDia = startOfDay(prazo);\n  const diasRestantes = Math.round((prazoDia.getTime() - hoje.getTime()) / 86400000);\n  let prioridade;\n  let orientacao;\n  if (diasRestantes <= 3) {\n    prioridade = 'Alta';\n    orientacao = diasRestantes < 0 ? 'O prazo já venceu. Resolva ou renegocie imediatamente.' : 'Priorize esta tarefa e reserve tempo para concluí-la.';\n  } else if (diasRestantes <= 7) {\n    prioridade = 'Média';\n    orientacao = 'Planeje a execução nos próximos dias para evitar atrasos.';\n  } else {\n    prioridade = 'Baixa';\n    orientacao = 'A tarefa tem mais tempo. Agende um momento para começar.';\n  }\n  return { json: { tarefa, prazo: prazoDia.toISOString().slice(0, 10), descricao, diasRestantes, prioridade, orientacao, processadoEm: new Date().toISOString() } };\n});"
+      },
+      "id": "taskflow-classify",
+      "name": "Classificar prioridade",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Tarefa organizada!",
+        "completionMessage": "={{ 'Tarefa: ' + $json.tarefa + '\\nPrazo: ' + $json.prazo + '\\nDias restantes: ' + $json.diasRestantes + '\\nPrioridade: ' + $json.prioridade + '\\nOrientação: ' + $json.orientacao }}"
+      },
+      "id": "taskflow-result",
+      "name": "Exibir classificação",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1.1,
+      "position": [
+        760,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Receber tarefa": {
+      "main": [
+        [
+          {
+            "node": "Classificar prioridade",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classificar prioridade": {
+      "main": [
+        [
+          {
+            "node": "Exibir classificação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 0,
+  "updatedAt": "2026-12-10T23:59:46.097Z",
+  "versionId": "taskflow-initial-v1",
+  "active": false
+}
